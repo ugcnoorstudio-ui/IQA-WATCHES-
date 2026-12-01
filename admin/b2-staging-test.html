@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>IQA WATCHES — Backblaze Staging Test</title>
+<style>
+:root{color-scheme:dark;--bg:#101114;--panel:#1a1c21;--line:#343740;--gold:#d6b66d;--muted:#a7a9b0;--ok:#8fd4a5;--bad:#ff9999}
+*{box-sizing:border-box}body{margin:0;padding:28px 16px;background:var(--bg);color:#f5f3ed;font:15px/1.55 system-ui,sans-serif}.wrap{max-width:620px;margin:auto}.brand{color:var(--gold);letter-spacing:.12em;font-size:12px;font-weight:700}.panel{margin-top:18px;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}h1{font-size:26px;margin:8px 0}p{color:var(--muted)}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;padding:12px;border-radius:8px;border:1px solid var(--line);background:#101216;color:white;font:inherit}button{margin-top:18px;padding:12px 16px;border:0;border-radius:8px;background:var(--gold);color:#16130d;font-weight:700;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.secondary{background:#343740;color:#fff;margin-left:8px}.status{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:var(--ok)}.bad{color:var(--bad)}.small{font-size:12px}.hidden{display:none}.warning{border-left:3px solid var(--gold);padding-left:12px}.foot{margin-top:20px;color:var(--muted);font-size:12px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<main class="wrap">
+<div class="brand">IQA WATCHES · ISOLATED STAGING</div>
+<section class="panel">
+<h1>Backblaze upload test</h1>
+<p>This is a standalone test page. It connects only to the IQA WATCHES STAGING Supabase project and its Backblaze upload function. It does not create or edit products.</p>
+<p class="warning small"><strong>Safety:</strong> Do not use the Production admin for this test. Your publishable key is entered only in this page session; it is not saved or sent anywhere except Supabase.</p>
+<div id="login">
+<label for="pubkey">Staging Supabase publishable key</label>
+<input id="pubkey" type="password" autocomplete="off" placeholder="sb_publishable_…" spellcheck="false">
+<label for="email">Staging owner email</label>
+<input id="email" type="email" autocomplete="username" value="ugcnoorstudio@gmail.com">
+<label for="password">Staging account password</label>
+<input id="password" type="password" autocomplete="current-password">
+<button id="signIn">Sign in to Staging</button>
+</div>
+<div id="upload" class="hidden">
+<p id="identity" class="ok">Staging owner authenticated.</p>
+<label for="image">Choose one small test image (JPG, PNG, WebP or AVIF; maximum 5 MB)</label>
+<input id="image" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+<button id="send">Upload test image to Backblaze</button>
+<button id="signOut" class="secondary">Sign out</button>
+</div>
+<div id="status" class="status" role="status" aria-live="polite">Waiting for staging sign-in.</div>
+</section>
+<p class="foot">Test destination: private bucket · iqa-watches/staging-tests/ · no public product catalogue or Cloudinary integration.</p>
+</main>
+<script>
+(function(){
+"use strict";
+const STAGING_URL="https://qcxgsomqxfoueootxzpv.supabase.co";
+const FUNCTION_URL=STAGING_URL+"/functions/v1/iqa-b2-media-upload";
+let client=null;
+const $=id=>document.getElementById(id);
+function report(message,kind){$("status").textContent=message;$("status").className="status "+(kind||"");}
+function setBusy(button,busy,label){button.disabled=busy;if(busy)button.dataset.old=button.textContent;button.textContent=busy?"Please wait…":(label||button.dataset.old||button.textContent);}
+$("signIn").addEventListener("click",async()=>{
+ const btn=$("signIn"),key=$("pubkey").value.trim(),email=$("email").value.trim(),password=$("password").value;
+ if(!key.startsWith("sb_publishable_")){report("Enter the publishable key from IQA WATCHES STAGING only.","bad");return;}
+ if(!email||!password){report("Enter your staging owner email and password.","bad");return;}
+ if(!window.supabase||typeof window.supabase.createClient!=="function"){report("Supabase JS did not load. Check internet and reload this page.","bad");return;}
+ setBusy(btn,true);
+ try{
+  client=window.supabase.createClient(STAGING_URL,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+  const {data,error}=await client.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  const user=data&&data.user;
+  if(!user)throw new Error("Supabase did not return an authenticated user.");
+  const {data:profile,error:profileError}=await client.from("staff_profiles").select("user_id,display_name,role,active").eq("user_id",user.id).maybeSingle();
+  if(profileError)throw profileError;
+  if(!profile||profile.user_id!==user.id||profile.role!=="owner"||profile.active!==true){
+   await client.auth.signOut();throw new Error("This account is not an active Staging owner. No upload was attempted.");
+  }
+  $("login").classList.add("hidden");$("upload").classList.remove("hidden");
+  $("identity").textContent="Authenticated as "+(profile.display_name||user.email)+" · Staging owner";
+  $("pubkey").value="";$("password").value="";
+  report("Staging sign-in successful. Choose a harmless test image when ready.","ok");
+ }catch(e){client=null;report("Sign-in failed: "+(e.message||String(e)),"bad");}
+ finally{setBusy(btn,false,"Sign in to Staging");}
+});
+$("send").addEventListener("click",async()=>{
+ const btn=$("send"),file=$("image").files&&$("image").files[0];
+ if(!client){report("Sign in to Staging first.","bad");return;}
+ if(!file){report("Choose a test image first. Nothing has been uploaded.","bad");return;}
+ if(file.size<1||file.size>5*1024*1024||!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)){report("Choose a valid JPG, PNG, WebP or AVIF image up to 5 MB.","bad");return;}
+ setBusy(btn,true);
+ try{
+  const {data:{session},error:sessionError}=await client.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!session||!session.access_token)throw new Error("Staging session expired. Sign in again.");
+  const form=new FormData();form.append("image",file,file.name||"staging-test-image");
+  const response=await fetch(FUNCTION_URL,{method:"POST",headers:{apikey:clientKeyHeader(),Authorization:"Bearer "+session.access_token},body:form});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.ok!==true)throw new Error(result.error||("Upload request failed (HTTP "+response.status+")."));
+  report("SUCCESS — Backblaze accepted the test image.\nProvider: "+(result.provider||"Backblaze B2")+"\nVisibility: "+(result.visibility||"private")+"\nObject key: "+(result.object_key||result.objectKey||"Returned by server")+"\nSigned URL expiry: 10 minutes\n\nNo product record was created or changed.","ok");
+ }catch(e){report("Upload was not confirmed: "+(e.message||String(e)),"bad");}
+ finally{setBusy(btn,false,"Upload test image to Backblaze");}
+});
+function clientKeyHeader(){return $("pubkey").value.trim()||client.supabaseKey||"";}
+$("signOut").addEventListener("click",async()=>{try{if(client)await client.auth.signOut();}finally{client=null;$("upload").classList.add("hidden");$("login").classList.remove("hidden");$("image").value="";report("Signed out. No further requests will be made.","ok");}});
+})();
+</script>
+</body>
+</html>
