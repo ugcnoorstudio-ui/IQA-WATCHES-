@@ -44,7 +44,7 @@
 "use strict";
 const STAGING_URL="https://qcxgsomqxfoueootxzpv.supabase.co";
 const FUNCTION_URL=STAGING_URL+"/functions/v1/iqa-b2-media-upload";
-let client=null;
+let client=null, publishableKey="";
 const $=id=>document.getElementById(id);
 function report(message,kind){$("status").textContent=message;$("status").className="status "+(kind||"");}
 function setBusy(button,busy,label){button.disabled=busy;if(busy)button.dataset.old=button.textContent;button.textContent=busy?"Please wait…":(label||button.dataset.old||button.textContent);}
@@ -55,7 +55,7 @@ $("signIn").addEventListener("click",async()=>{
  if(!window.supabase||typeof window.supabase.createClient!=="function"){report("Supabase JS did not load. Check internet and reload this page.","bad");return;}
  setBusy(btn,true);
  try{
-  client=window.supabase.createClient(STAGING_URL,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+  publishableKey=key;client=window.supabase.createClient(STAGING_URL,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
   const {data,error}=await client.auth.signInWithPassword({email,password});
   if(error)throw error;
   const user=data&&data.user;
@@ -69,7 +69,7 @@ $("signIn").addEventListener("click",async()=>{
   $("identity").textContent="Authenticated as "+(profile.display_name||user.email)+" · Staging owner";
   $("pubkey").value="";$("password").value="";
   report("Staging sign-in successful. Choose a harmless test image when ready.","ok");
- }catch(e){client=null;report("Sign-in failed: "+(e.message||String(e)),"bad");}
+ }catch(e){client=null;publishableKey="";report("Sign-in failed: "+(e.message||String(e)),"bad");}
  finally{setBusy(btn,false,"Sign in to Staging");}
 });
 $("send").addEventListener("click",async()=>{
@@ -90,8 +90,8 @@ $("send").addEventListener("click",async()=>{
  }catch(e){report("Upload was not confirmed: "+(e.message||String(e)),"bad");}
  finally{setBusy(btn,false,"Upload test image to Backblaze");}
 });
-function clientKeyHeader(){return $("pubkey").value.trim()||client.supabaseKey||"";}
-$("signOut").addEventListener("click",async()=>{try{if(client)await client.auth.signOut();}finally{client=null;$("upload").classList.add("hidden");$("login").classList.remove("hidden");$("image").value="";report("Signed out. No further requests will be made.","ok");}});
+function clientKeyHeader(){return publishableKey;}
+$("signOut").addEventListener("click",async()=>{try{if(client)await client.auth.signOut();}finally{client=null;publishableKey="";$("upload").classList.add("hidden");$("login").classList.remove("hidden");$("image").value="";report("Signed out. No further requests will be made.","ok");}});
 })();
 </script>
 </body>
